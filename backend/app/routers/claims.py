@@ -14,6 +14,7 @@ from app.schemas.claim import (
 )
 from app.models.claim import ClaimStatus
 from app.schemas.user import MessageResponse
+from app.config import settings
 
 router = APIRouter()
 
@@ -53,6 +54,19 @@ async def submit_claim(
                 item_name = lost_item.title
         
         await notif_service.notify_claim_submitted(user_id, item_name, claim.id)
+
+        # Alert the founder that a new claim was submitted
+        from app.repositories.user_repository import UserRepository
+        from app.services.email_service import email_service
+        claimant = await UserRepository(db).get_by_id(user_id)
+        confidence = float(match.confidence_score) * 100 if match else None
+        email_service.send_founder_claim_alert(
+            event="submitted",
+            claimant_name=claimant.full_name if claimant else "A user",
+            item_name=item_name,
+            confidence=confidence,
+            review_url=f"{settings.FRONTEND_BASE_URL}/admin/claims/{claim.id}",
+        )
         return ClaimResponse.model_validate(claim)
     except NotFoundException as e:
         raise http_not_found(e.message)
@@ -131,6 +145,20 @@ async def approve_claim(
                 item_name = lost_item.title
         
         await notif_service.notify_claim_approved(claim.claimant_id, item_name, claim_id)
+
+        # Alert the founder that a claim was approved
+        from app.repositories.user_repository import UserRepository
+        from app.services.email_service import email_service
+        user_repo = UserRepository(db)
+        claimant = await user_repo.get_by_id(claim.claimant_id)
+        reviewer = await user_repo.get_by_id(reviewer_id)
+        email_service.send_founder_claim_alert(
+            event="approved",
+            claimant_name=claimant.full_name if claimant else "A user",
+            item_name=item_name,
+            reviewer_name=reviewer.full_name if reviewer else None,
+            review_url=f"{settings.FRONTEND_BASE_URL}/admin/claims/{claim_id}",
+        )
         return ClaimResponse.model_validate(claim)
     except NotFoundException as e:
         raise http_not_found(e.message)
@@ -173,6 +201,21 @@ async def reject_claim(
         
         await notif_service.notify_claim_rejected(
             claim.claimant_id, item_name, claim_id, data.rejection_reason
+        )
+
+        # Alert the founder that a claim was rejected
+        from app.repositories.user_repository import UserRepository
+        from app.services.email_service import email_service
+        user_repo = UserRepository(db)
+        claimant = await user_repo.get_by_id(claim.claimant_id)
+        reviewer = await user_repo.get_by_id(reviewer_id)
+        email_service.send_founder_claim_alert(
+            event="rejected",
+            claimant_name=claimant.full_name if claimant else "A user",
+            item_name=item_name,
+            reviewer_name=reviewer.full_name if reviewer else None,
+            reason=data.rejection_reason,
+            review_url=f"{settings.FRONTEND_BASE_URL}/admin/claims/{claim_id}",
         )
         return ClaimResponse.model_validate(claim)
     except NotFoundException as e:

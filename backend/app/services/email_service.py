@@ -181,6 +181,79 @@ class EmailService:
             ),
         )
 
+    def send_founder_claim_alert(
+        self,
+        event: str,
+        claimant_name: str,
+        item_name: str,
+        confidence: Optional[float] = None,
+        reviewer_name: Optional[str] = None,
+        reason: Optional[str] = None,
+        review_url: Optional[str] = None,
+    ) -> bool:
+        """Notify the founder/admin whenever a claim is submitted or resolved.
+
+        `event` is one of: "submitted", "approved", "rejected".
+        Sends to the configured MAIL_FROM address (the founder inbox).
+        """
+        founder_email = self.from_email
+        founder_name = self.from_name
+
+        event_meta = {
+            "submitted": (
+                "📥 New Claim Submitted",
+                "A New Claim Needs Attention",
+                (
+                    f"<strong>{claimant_name}</strong> just submitted a claim on "
+                    f"<strong>{item_name}</strong>. Review it and decide whether to "
+                    f"approve or reject the claim."
+                ),
+                "Review Claim",
+            ),
+            "approved": (
+                "✅ Claim Approved",
+                "A Claim Was Approved",
+                (
+                    f"The claim by <strong>{claimant_name}</strong> for "
+                    f"<strong>{item_name}</strong> was approved"
+                    + (f" by <strong>{reviewer_name}</strong>" if reviewer_name else "")
+                    + "."
+                ),
+                "View Claim",
+            ),
+            "rejected": (
+                "❌ Claim Rejected",
+                "A Claim Was Rejected",
+                (
+                    f"The claim by <strong>{claimant_name}</strong> for "
+                    f"<strong>{item_name}</strong> was rejected"
+                    + (f" by <strong>{reviewer_name}</strong>" if reviewer_name else "")
+                    + (f". Reason: <em>{reason}</em>" if reason else "")
+                    + "."
+                ),
+                "View Claim",
+            ),
+        }
+
+        subject, title, message, cta_text = event_meta.get(
+            event, event_meta["submitted"]
+        )
+
+        if confidence is not None:
+            message += (
+                f"<br><br>AI match confidence: <strong>{confidence:.1f}%</strong>."
+            )
+
+        return self.send(
+            to_email=founder_email,
+            to_name=founder_name,
+            subject=f"{subject} – RecoverBD",
+            title=title,
+            message=message,
+            cta_url=review_url,
+            cta_text=cta_text,
+        )
+
     def send_org_verified(
         self,
         to_email: str,
