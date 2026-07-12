@@ -288,7 +288,10 @@ class AIService:
 
                 notif_service = NotificationService(self.db)
                 await notif_service.notify_match_found(
-                    lost_item.user_id, match.id, scores.confidence
+                    user_id=lost_item.user_id,
+                    item_name=lost_item.title,
+                    confidence=scores.confidence,
+                    match_id=match.id,
                 )
 
             except Exception as exc:
